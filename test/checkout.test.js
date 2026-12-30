@@ -243,3 +243,60 @@ test('the semi-integrated request does not log the API key', (t) => {
     assert.ok(lines.some((line) => /Sending data/.test(line)));
     assert.ok(lines.every((line) => !line.includes('live-key')));
 });
+
+// An IPCPurchaseNotify as myPOS posts it: urlencoded, Signature last.
+const notifyBody = (overrides = {}, key = privateKey) => {
+    const pairs = Object.entries({
+        IPCmethod: 'IPCPurchaseNotify',
+        SID: '000000000000010',
+        Amount: '62.42',
+        Currency: 'EUR',
+        OrderID: 'order-1',
+        IPC_Trnref: '12345678',
+        RequestSTAN: '000123',
+        RequestDateTime: '2026-12-30 10:00:00',
+        ...overrides,
+    });
+    pairs.push(['Signature', signature.sign(pairs, key)]);
+    return new URLSearchParams(pairs).toString();
+};
+const order = { orderId: 'order-1', amount: 62.42, currency: 'EUR' };
+
+test('verifyNotification accepts a signed IPCPurchaseNotify that matches the order', () => {
+    const body = notifyBody();
+    const result = sdk().checkout.verifyNotification(body, { order });
+
+    assert.equal(result.ok, true, result.reason);
+    assert.equal(result.fields.IPC_Trnref, '12345678');
+    // Buffer and production-style numeric amounts are fine too.
+    assert.equal(sdk().checkout.verifyNotification(Buffer.from(body), { order }).ok, true);
+    assert.equal(sdk().checkout.verifyNotification(notifyBody({ Amount: '35' }), { order: { ...order, amount: 35 } }).ok, true);
+});
+
+test('verifyNotification refuses each failed requirement', () => {
+    const { privateKey: otherKey } = crypto.generateKeyPairSync('rsa', {
+        modulusLength: 1024,
+        privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    const check = (body, options = { order }, config) =>
+        sdk(config).checkout.verifyNotification(body, options).reason;
+
+    assert.match(check(notifyBody({}, otherKey)), /signature invalid/);
+    assert.match(check(notifyBody().replace('62.42', '0.01')), /signature invalid/);
+    assert.match(check(notifyBody(), { order }, { publicCertificate: undefined }), /no myPOS public certificate/);
+    assert.match(check(notifyBody({ IPCmethod: 'IPCPurchaseOK' })), /unexpected IPCmethod/);
+    assert.match(check(notifyBody({ SID: '999' })), /SID 999/);
+    assert.match(check(notifyBody({ OrderID: 'order-2' })), /OrderID order-2/);
+    assert.match(check(notifyBody({ Amount: '1.00' })), /amount 1.00/);
+    assert.match(check(notifyBody({ Currency: 'BGN' })), /currency BGN/);
+    assert.match(check(notifyBody(), { order: { ...order, amount: null } }), /amount/);
+    assert.match(check(''), /no|signature/);
+});
+
+test('verifyNotification checks another message type when asked', () => {
+    const result = sdk().checkout.verifyNotification(notifyBody({ IPCmethod: 'IPCPurchaseRollback' }), {
+        method: 'IPCPurchaseRollback',
+    });
+    assert.equal(result.ok, true, result.reason);
+});
