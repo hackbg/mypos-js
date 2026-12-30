@@ -139,6 +139,25 @@ declare namespace MyPos {
     Currency?: string
   }
 
+  interface NotificationOptions {
+    /** The message expected on this endpoint. Default 'IPCPurchaseNotify'. */
+    method?: string
+    /** Defaults to checkout.sid. */
+    sid?: string
+    /** Defaults to checkout.publicCertificate. */
+    publicCertificate?: string
+    /** The merchant's own record of the order. When given, OrderID, Amount and Currency must match it. */
+    order?: { orderId: string; amount: number | string; currency: string }
+  }
+
+  interface NotificationResult {
+    ok: boolean
+    /** 'valid', or why the notification was refused. */
+    reason: string
+    /** The fields as received, first value per name. */
+    fields: Record<string, string>
+  }
+
   /** A Node response, or a function that is handed the HTML instead. */
   type FormHandler = ((html: string) => void) | { write(chunk: string): unknown; end(): unknown }
   type Callback = (result: any) => void
@@ -164,6 +183,15 @@ declare namespace MyPos {
         data: Record<string, unknown> | ReadonlyArray<readonly [string, unknown]>,
         publicCertificate?: string
       ): boolean
+      /**
+       * Validate a URL_Notify message: signature, IPCmethod, SID and, given
+       * `order`, OrderID, Amount and Currency. Pass the raw urlencoded body
+       * (string or Buffer) to keep myPOS's field order. Never throws.
+       */
+      verifyNotification(
+        body: string | Buffer | URLSearchParams | Record<string, unknown> | ReadonlyArray<readonly [string, unknown]>,
+        options?: NotificationOptions
+      ): NotificationResult
     }
     transactions: {
       list(params: Record<string, unknown>, callback: Callback): void

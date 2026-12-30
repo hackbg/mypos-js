@@ -1,6 +1,6 @@
 {
   "name": "@hackbg/mypos-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "NodeJS SDK for the myPOS APIs: Checkout, Transactions, Devices and Webhooks. Maintained fork of developermypos/mypos-js.",
   "main": "mypos.js",
   "types": "index.d.ts",

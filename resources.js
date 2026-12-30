@@ -6,6 +6,7 @@ const CheckoutRefundRequest = require('./resources/checkout/refund');
 const CheckoutReversalRequest = require('./resources/checkout/reversal');
 const GetPaymentStatusRequest = require('./resources/checkout/get-payment-status');
 const signature = require('./utils/signature');
+const notification = require('./utils/notification');
 
 // Devices
 const ListDevicesRequest = require('./resources/devices/list-devices');
@@ -78,6 +79,21 @@ module.exports = (mypos) => {
          */
         verifySignature: (data, publicCertificate) =>
             signature.verify(data, publicCertificate || (mypos.config.checkout || {}).publicCertificate),
+
+        /**
+         * Validate a URL_Notify message before marking an order paid:
+         * signature, IPCmethod, SID and, given `order`, OrderID, Amount and
+         * Currency. Pass the raw urlencoded body to keep myPOS's field order.
+         * Makes no network call. Returns { ok, reason, fields }.
+         */
+        verifyNotification: (body, options = {}) => {
+            const config = mypos.config.checkout || {};
+            return notification.verify(body, {
+                sid: config.sid,
+                publicCertificate: config.publicCertificate,
+                ...options,
+            });
+        },
     };
 
     mypos.devices = {

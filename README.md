@@ -42,12 +42,12 @@ This is the [Hack.bg](https://hack.bg) maintained fork of [developermypos/mypos-
 Requires Node.js 18.17 or later.
 
 ### Install from GitHub
-```npm i github:hackbg/mypos-js#v0.1.0```
+```npm i github:hackbg/mypos-js#v0.2.0```
 
 Install a release tag rather than the default branch. npm records the tag's
 commit in `package-lock.json`, so installs stay reproducible. To accept
 compatible fixes on `npm update`, use a range instead:
-`github:hackbg/mypos-js#semver:^0.1.0`.
+`github:hackbg/mypos-js#semver:^0.2.0`.
 
 ### Versioning
 
@@ -111,17 +111,32 @@ const status = await mypos.checkout.paymentStatus({ orderId });  // status.Payme
 const refund = await mypos.checkout.refundPayment({ trnRef, amount: 9.99 });
 const reversal = await mypos.checkout.reversePayment({ trnRef });
 
-// IPCPurchaseNotify / IPCPurchaseOK: check the signature against the myPOS
-// public certificate. Pass the parsed form body; field order is preserved.
-app.post('/notify', express.urlencoded({ extended: false }), (req, res) => {
-    if (!mypos.checkout.verifySignature(req.body) || req.body.IPCmethod !== 'IPCPurchaseNotify') {
-        return res.status(400).send('Invalid notification');
+// IPCPurchaseNotify: validate it before marking anything paid. Pass the raw
+// body so the field order myPOS signed is kept.
+app.post('/notify', express.text({ type: '*/*' }), async (req, res) => {
+    const orderId = new URLSearchParams(req.body).get('OrderID');
+    const order = await orders.find(orderId); // your own record
+    const result = mypos.checkout.verifyNotification(req.body, {
+        order: order && { orderId: order.id, amount: order.total, currency: order.currency },
+    });
+    if (!order || !result.ok || !order.awaitingPayment) {
+        // Anything but OK: myPOS does not complete the payment.
+        return res.type('text/plain').status(400).send(result.reason);
     }
-    // Look the order up by OrderID and compare Amount and Currency with what
-    // you charged, then mark it paid. Do nothing if it is already paid.
+    await orders.markPaid(order.id, result.fields.IPC_Trnref);
     res.type('text/plain').send('OK');
 });
 ```
+
+**Validating URL_Notify.** myPOS requires these checks before a merchant answers `OK` or marks an order paid, and `verifyNotification` does all but the last:
+
+1. the signature verifies against the myPOS public certificate (`checkout.publicCertificate`, required);
+2. `IPCmethod` is `IPCPurchaseNotify` (or the `method` you pass);
+3. `SID` is your store's (`checkout.sid`);
+4. `OrderID`, `Amount` and `Currency` match the `order` you pass, amounts compared in cents;
+5. the order is still awaiting payment: your call. A repeated notification for an order you already settled from it is normally answered `OK` again without settling twice.
+
+It returns `{ ok, reason, fields }` and never throws. The customer's redirection to `URL_OK` is not proof of payment.
 
 **Deciding whether an order was paid.** Check that `PaymentStatus` is 1 *and* that `OrderID`, `Amount` and `Currency` match your own record of the order, and verify the reply's signature (`paymentStatus({ orderId }, { verifySignature: true })`, or `verifySignature(reply)`). Do not rely on `StatusMsg === 'Success'` or on `Status`. Observed in production (2026-10-30):
 

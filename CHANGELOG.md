@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+### Added
+- `checkout.verifyNotification(body, options)`: validates an IPCPurchaseNotify
+  the way myPOS requires before an order is marked paid (signature, IPCmethod,
+  SID, and OrderID, Amount and Currency against the merchant's order). Takes
+  the raw urlencoded body so the signed field order is kept. Returns
+  `{ ok, reason, fields }`, never throws.
+- README: the URL_Notify validation steps.
+
 ## [0.1.0] - 2026-10-30
 
 Maintained fork of developermypos/mypos-js 0.0.5.
@@ -77,6 +87,7 @@ Maintained fork of developermypos/mypos-js 0.0.5.
 
 Last release of the upstream developermypos/mypos-js.
 
-[Unreleased]: https://github.com/hackbg/mypos-js/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hackbg/mypos-js/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hackbg/mypos-js/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hackbg/mypos-js/compare/v0.0.5...v0.1.0
 [0.0.5]: https://github.com/hackbg/mypos-js/releases/tag/v0.0.5
